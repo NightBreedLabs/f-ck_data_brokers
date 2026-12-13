@@ -69,15 +69,25 @@
     min-width: 0;
   }
   .mascot-wrap {
-    width: 92px;
-    height: 92px;
+    width: 96px;
+    height: 140px;
     flex-shrink: 0;
     border-radius: 14px;
-    background: radial-gradient(circle at 50% 35%, #1e2d4a, #0b111d 80%);
-    border: 1px solid rgba(56,189,248,0.35);
-    display: grid;
-    place-items: center;
-    box-shadow: 0 0 24px rgba(56,189,248,0.14);
+    overflow: hidden;
+    background: #0b111d;
+    border: 1.5px solid rgba(56,189,248,0.45);
+    box-shadow: 0 0 24px rgba(56,189,248,0.2);
+  }
+  .mascot-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    display: block;
+    transition: transform 0.25s ease;
+  }
+  .mascot-wrap:hover .mascot-img {
+    transform: scale(1.04);
   }
   .hero-title {
     margin: 0;
@@ -360,50 +370,7 @@
   <header class="hero">
     <div class="hero-left">
       <div class="mascot-wrap" title="KuroNeko — Privacy Ops Companion">
-        <!-- Cute Non-Pink Catgirl SVG (Midnight Obsidian / Ice Cyan / Amber Eyes) -->
-        <svg viewBox="0 0 120 120" width="84" height="84" aria-hidden="true">
-          <!-- Cat Ears -->
-          <polygon points="22,48 16,12 46,30" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2" stroke-linejoin="round"/>
-          <polygon points="24,42 21,20 40,32" fill="#0f172a"/>
-          <polygon points="25,40 23,24 36,33" fill="#2dd4bf" opacity="0.55"/>
-
-          <polygon points="98,48 104,12 74,30" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2" stroke-linejoin="round"/>
-          <polygon points="96,42 99,20 80,32" fill="#0f172a"/>
-          <polygon points="95,40 97,24 84,33" fill="#2dd4bf" opacity="0.55"/>
-
-          <!-- Back Hair -->
-          <path d="M24,48 C18,74 22,98 34,108 L86,108 C98,98 102,74 96,48 Z" fill="#0f172a"/>
-          <!-- Face -->
-          <path d="M32,46 C32,32 88,32 88,46 C88,68 78,86 60,88 C42,86 32,68 32,46 Z" fill="#f1e4d8"/>
-          <!-- Bangs -->
-          <path d="M26,50 C30,26 90,26 94,50 C86,38 78,44 72,52 C66,40 58,40 54,53 C46,42 36,40 26,50 Z" fill="#111827"/>
-          <path d="M36,36 C48,30 72,30 84,36" stroke="#38bdf8" stroke-width="1.4" fill="none" opacity="0.5"/>
-
-          <!-- Glowing Amber Cat Eyes -->
-          <ellipse cx="46" cy="59" rx="6.2" ry="7.2" fill="#0f172a"/>
-          <ellipse cx="46" cy="59.5" rx="4.4" ry="5.6" fill="#f59e0b"/>
-          <ellipse cx="46" cy="59.5" rx="1.6" ry="4.4" fill="#090d16"/>
-          <circle cx="44" cy="56.5" r="1.7" fill="#ffffff"/>
-
-          <ellipse cx="74" cy="59" rx="6.2" ry="7.2" fill="#0f172a"/>
-          <ellipse cx="74" cy="59.5" rx="4.4" ry="5.6" fill="#f59e0b"/>
-          <ellipse cx="74" cy="59.5" rx="1.6" ry="4.4" fill="#090d16"/>
-          <circle cx="72" cy="56.5" r="1.7" fill="#ffffff"/>
-
-          <!-- Cute Cat Mouth & Whisker Marks -->
-          <path d="M55,72 Q57.5,75 60,72 Q62.5,75 65,72" fill="none" stroke="#334155" stroke-width="1.8" stroke-linecap="round"/>
-          <polygon points="59,68 61,68 60,69.8" fill="#334155"/>
-          <line x1="35" y1="67" x2="41" y2="66" stroke="#64748b" stroke-width="1.1" opacity="0.65"/>
-          <line x1="35" y1="71" x2="41" y2="70" stroke="#64748b" stroke-width="1.1" opacity="0.65"/>
-          <line x1="79" y1="66" x2="85" y2="67" stroke="#64748b" stroke-width="1.1" opacity="0.65"/>
-          <line x1="79" y1="70" x2="85" y2="71" stroke="#64748b" stroke-width="1.1" opacity="0.65"/>
-
-          <!-- Tactical Hoodie & Gold Bell Collar -->
-          <path d="M28,112 C32,92 44,88 60,88 C76,88 88,92 92,112 Z" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
-          <rect x="46" y="86" width="28" height="6" rx="3" fill="#0f172a" stroke="#2dd4bf" stroke-width="1.2"/>
-          <circle cx="60" cy="94" r="4.5" fill="#fbbf24" stroke="#92400e" stroke-width="1"/>
-          <circle cx="60" cy="95" r="1.1" fill="#451a03"/>
-        </svg>
+        <img class="mascot-img" src="/assets/kuroneko-mascot.jpg" alt="KuroNeko Privacy Ops Mascot">
       </div>
       <div>
         <h1 class="hero-title">

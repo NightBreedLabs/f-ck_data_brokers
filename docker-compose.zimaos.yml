@@ -1,0 +1,33 @@
+name: kuroneko-privacy-ops
+services:
+  kuroneko-privacy-ops:
+    container_name: kuroneko-privacy-ops
+    image: kuroneko-privacy-ops:latest
+    pull_policy: never
+    restart: unless-stopped
+    ports:
+      - target: 8742
+        published: "8742"
+        protocol: tcp
+    environment:
+      FDB_HOME: /data
+    volumes:
+      - type: bind
+        source: /DATA/AppData/kuroneko-privacy-ops
+        target: /data
+    labels:
+      io.zimaos.app.id: zimaapp://v2app/kuroneko-privacy-ops
+x-casaos:
+  architectures:
+    - amd64
+  author: NightBreedLabs
+  category: Privacy & Security
+  description:
+    en_US: KuroNeko Privacy Ops — Web UI and CLI runner for f*ck_data_brokers to send legal opt-out and deletion requests to data brokers.
+  index: /
+  main: kuroneko-privacy-ops
+  port_map: "8742"
+  scheme: http
+  title:
+    custom: KuroNeko Privacy Ops
+    en_US: KuroNeko Privacy Ops

@@ -18,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SRC = ROOT / 'src'
 UI_FILE = ROOT / 'ui' / 'index.html'
+MASCOT_FILE = ROOT / 'ui' / 'kuroneko-mascot.jpg'
 CLI_SCRIPT = ROOT / 'fuck_data_brokers.py'
 
 if str(SRC) not in sys.path:
@@ -177,6 +178,18 @@ class KuroNekoHandler(http.server.BaseHTTPRequestHandler):
             self.send_header('Cache-Control', 'no-store')
             self.end_headers()
             self.wfile.write(html)
+            return
+        if parsed.path == '/assets/kuroneko-mascot.jpg':
+            if not MASCOT_FILE.is_file():
+                self.send_error(404, 'Mascot image missing')
+                return
+            img = MASCOT_FILE.read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type', 'image/jpeg')
+            self.send_header('Content-Length', str(len(img)))
+            self.send_header('Cache-Control', 'public, max-age=3600')
+            self.end_headers()
+            self.wfile.write(img)
             return
         if parsed.path == '/api/meta':
             try:
