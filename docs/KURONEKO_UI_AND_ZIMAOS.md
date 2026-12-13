@@ -35,6 +35,7 @@ All 27 CLI subcommands and their flags/options are exposed via checkboxes, dropd
   - `inbox` (in-memory `FDB_SMTP_PASS` / `FDB_IMAP_HOST`), `reply` (paste reply text), `chase`, `teach` (`kind` dropdown + `phrase`), `share`.
 - **Auto, Personas & Security**:
   - `auto` (`--limit`, `--send` checkbox, `--inbox` checkbox).
+  - **Auto-Schedule (24/7 Autopilot)**: Persistent background scheduler stored in `$FDB_HOME/schedule.json` (`0600`). Supports `hours`, `days`, and `weeks` intervals, SMTP-safe cadence presets (`Weekly Conservative`, `Every 3 Days Steady`, `Daily Low-Volume`, `Every 12 Hours Light`), a live emails/day rate indicator, and a minimum 4-hour guardrail when `--send` is enabled.
   - `persona` (`action` dropdown, selectable persona dropdown, `--minutes`, `--show` checkbox).
   - `password` (masked leak check) and `mcp` (stdio server command info).
 
