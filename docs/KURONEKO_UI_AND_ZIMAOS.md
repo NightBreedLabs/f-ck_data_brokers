@@ -21,6 +21,7 @@ All 27 CLI subcommands and their flags/options are exposed via checkboxes, dropd
 
 - **Ops Deck & Setup**:
   - `setup` — Non-interactive profile editor (`name`, `email`, `email2`, `alias_domain`, `country`, `city`, `region`, `place` jurisdiction dropdown, `reply_only` checkbox).
+  - **Saved Mail & SMTP Config (`mail.json`)** — Persists `smtp_pass`, `smtp_host`, `smtp_port`, `imap_host`, and `imap_user` in `$FDB_HOME/mail.json` (`0600`). Automatically injected into `send`, `inbox`, `auto`, `Auto-Schedule`, and `/mcp` without echoing the password back over HTTP.
   - `business` — Checkbox toggle for B2B work-contact brokers (`on` / `off`).
   - `brokers`, `status`, `more`, `update`.
 - **Letters & Forms**:
