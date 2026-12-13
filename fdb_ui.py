@@ -11,6 +11,7 @@ import socketserver
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
 import webbrowser
 from pathlib import Path
@@ -142,6 +143,155 @@ def sh_quote(s: str) -> str:
     return s
 
 
+SCHEDULE_LOCK = threading.Lock()
+UNIT_SECONDS = {'hours': 3600, 'days': 86400, 'weeks': 604800}
+DEFAULT_SCHEDULE = {
+    'enabled': False,
+    'every_value': 7,
+    'every_unit': 'days',
+    'limit': 20,
+    'send': False,
+    'inbox': False,
+    'smtp_host': '',
+    'smtp_port': '',
+    'imap_host': '',
+    'last_run_at': 0,
+    'next_run_at': 0,
+    'last_status': None,
+    'last_output': '',
+}
+
+
+def schedule_path() -> Path:
+    return storage.home() / 'schedule.json'
+
+
+def load_schedule() -> dict:
+    with SCHEDULE_LOCK:
+        path = schedule_path()
+        data = dict(DEFAULT_SCHEDULE)
+        if path.is_file():
+            try:
+                loaded = json.loads(path.read_text(encoding='utf-8'))
+                if isinstance(loaded, dict):
+                    data.update({k: loaded[k] for k in DEFAULT_SCHEDULE if k in loaded})
+            except Exception:
+                pass
+        data['smtp_pass_configured'] = bool(os.environ.get('FDB_SMTP_PASS'))
+        return data
+
+
+def save_schedule(payload: dict) -> dict:
+    with SCHEDULE_LOCK:
+        current = dict(DEFAULT_SCHEDULE)
+        path = schedule_path()
+        if path.is_file():
+            try:
+                loaded = json.loads(path.read_text(encoding='utf-8'))
+                if isinstance(loaded, dict):
+                    current.update({k: loaded[k] for k in DEFAULT_SCHEDULE if k in loaded})
+            except Exception:
+                pass
+
+        enabled = bool(payload.get('enabled', current['enabled']))
+        unit = str(payload.get('every_unit', current['every_unit'])).lower()
+        if unit not in UNIT_SECONDS:
+            raise ValueError('every_unit must be hours, days, or weeks')
+        try:
+            every_value = int(payload.get('every_value', current['every_value']))
+            limit = int(payload.get('limit', current['limit']))
+        except (TypeError, ValueError):
+            raise ValueError('every_value and limit must be integers')
+        if every_value < 1 or every_value > 365:
+            raise ValueError('every_value must be between 1 and 365')
+        if limit < 1 or limit > 200:
+            raise ValueError('limit must be between 1 and 200')
+
+        send = bool(payload.get('send', current['send']))
+        inbox = bool(payload.get('inbox', current['inbox']))
+        interval = every_value * UNIT_SECONDS[unit]
+        # Realistic SMTP anti-spam guardrail: minimum 4 hours when auto-send is enabled
+        if send and interval < 4 * 3600:
+            raise ValueError('When --send is enabled, interval must be at least 4 hours to avoid SMTP spam flags.')
+
+        current.update({
+            'enabled': enabled,
+            'every_value': every_value,
+            'every_unit': unit,
+            'limit': limit,
+            'send': send,
+            'inbox': inbox,
+            'smtp_host': str(payload.get('smtp_host', current['smtp_host']) or '').strip(),
+            'smtp_port': str(payload.get('smtp_port', current['smtp_port']) or '').strip(),
+            'imap_host': str(payload.get('imap_host', current['imap_host']) or '').strip(),
+        })
+        now = int(time.time())
+        if enabled:
+            current['next_run_at'] = now + interval
+        else:
+            current['next_run_at'] = 0
+
+        path.write_text(json.dumps(current, indent=2) + '\n', encoding='utf-8')
+        storage.only_you(path, 0o600)
+        current['smtp_pass_configured'] = bool(os.environ.get('FDB_SMTP_PASS'))
+        return current
+
+
+def execute_scheduled_auto(cfg: dict) -> dict:
+    args = ['auto', '--limit', str(cfg.get('limit') or 20)]
+    if cfg.get('send'):
+        args.append('--send')
+    if cfg.get('inbox'):
+        args.append('--inbox')
+    env_overrides = {
+        k: v for k, v in (
+            ('FDB_SMTP_HOST', cfg.get('smtp_host', '')),
+            ('FDB_SMTP_PORT', cfg.get('smtp_port', '')),
+            ('FDB_IMAP_HOST', cfg.get('imap_host', '')),
+        ) if v
+    }
+    res = run_cli_command(args, env_overrides=env_overrides or None)
+    now = int(time.time())
+    unit = cfg.get('every_unit', 'days')
+    val = int(cfg.get('every_value') or 7)
+    interval = max(1, val) * UNIT_SECONDS.get(unit, 86400)
+    combined = (res.get('stdout') or '') + (('\n--- STDERR ---\n' + res['stderr']) if res.get('stderr') else '')
+
+    with SCHEDULE_LOCK:
+        path = schedule_path()
+        data = dict(DEFAULT_SCHEDULE)
+        if path.is_file():
+            try:
+                loaded = json.loads(path.read_text(encoding='utf-8'))
+                if isinstance(loaded, dict):
+                    data.update({k: loaded[k] for k in DEFAULT_SCHEDULE if k in loaded})
+            except Exception:
+                pass
+        data['last_run_at'] = now
+        data['next_run_at'] = (now + interval) if data.get('enabled') else 0
+        data['last_status'] = 'ok' if res.get('ok') else 'error'
+        data['last_output'] = combined[-4000:]
+        path.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+        storage.only_you(path, 0o600)
+    return res
+
+
+def scheduler_loop() -> None:
+    while True:
+        time.sleep(30)
+        try:
+            cfg = load_schedule()
+            if not cfg.get('enabled'):
+                continue
+            now = int(time.time())
+            due = int(cfg.get('next_run_at') or 0)
+            if due and now >= due:
+                execute_scheduled_auto(cfg)
+        except Exception as exc:
+            sys.stderr.write(f'Scheduler error: {exc}\n')
+            sys.stderr.flush()
+
+
 class KuroNekoHandler(http.server.BaseHTTPRequestHandler):
     server_version = 'KuroNekoPrivacyOps/1.0'
 
@@ -194,6 +344,12 @@ class KuroNekoHandler(http.server.BaseHTTPRequestHandler):
         if parsed.path == '/api/meta':
             try:
                 self._send_json(200, build_meta())
+            except Exception as exc:
+                self._send_json(500, {'ok': False, 'error': str(exc)})
+            return
+        if parsed.path == '/api/schedule':
+            try:
+                self._send_json(200, {'ok': True, 'schedule': load_schedule()})
             except Exception as exc:
                 self._send_json(500, {'ok': False, 'error': str(exc)})
             return
@@ -254,6 +410,25 @@ class KuroNekoHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json(400, {'ok': False, 'error': str(exc)})
             return
 
+        if parsed.path == '/api/schedule':
+            try:
+                saved = save_schedule(payload)
+                self._send_json(200, {'ok': True, 'schedule': saved})
+            except ValueError as exc:
+                self._send_json(400, {'ok': False, 'error': str(exc)})
+            except Exception as exc:
+                self._send_json(500, {'ok': False, 'error': str(exc)})
+            return
+
+        if parsed.path == '/api/schedule/run-now':
+            try:
+                cfg = load_schedule()
+                res = execute_scheduled_auto(cfg)
+                self._send_json(200, {**res, 'schedule': load_schedule()})
+            except Exception as exc:
+                self._send_json(500, {'ok': False, 'error': str(exc)})
+            return
+
         self.send_error(404, 'Not found')
 
 
@@ -278,6 +453,8 @@ def main(argv=None) -> int:
     url = f'http://{args.host}:{port}/'
     print(f'KuroNeko Privacy Ops UI running at {url}')
     print('Press Ctrl+C to stop.')
+
+    threading.Thread(target=scheduler_loop, daemon=True).start()
 
     if not args.no_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()

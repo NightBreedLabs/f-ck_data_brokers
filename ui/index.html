@@ -781,7 +781,7 @@
         <div class="card-head">
           <h2 class="card-title">Full Auto Routine <span class="cmd-tag">auto</span></h2>
         </div>
-        <p class="card-desc">Run the whole routine in one shot: update list, draft letters, optionally send &amp; scan inbox.</p>
+        <p class="card-desc">Run one cycle right now: update list, draft letters, optionally send &amp; scan inbox.</p>
         <div class="field">
           <label class="lbl" for="autoLimit">--limit (new letters per run)</label>
           <input id="autoLimit" type="number" min="1" max="500" value="20">
@@ -797,7 +797,64 @@
           </label>
         </div>
         <div class="btn-row">
-          <button class="btn amber" onclick="doAuto()">⚡ Run Auto Routine</button>
+          <button class="btn amber" onclick="doAuto()">⚡ Run Auto Routine Once</button>
+        </div>
+      </div>
+
+      <!-- Auto-Schedule (24/7 Autopilot) -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Auto-Schedule (24/7) <span class="cmd-tag">schedule</span></h2>
+          <span class="badge" id="schedBadge">OFF</span>
+        </div>
+        <p class="card-desc">Runs <code>auto</code> automatically in the background (persisted in <code>schedule.json</code>).</p>
+        <label class="chk">
+          <input id="schedEnabled" type="checkbox">
+          <span><strong>Enable Auto-Schedule</strong></span>
+        </label>
+        <div class="form-grid">
+          <div class="field full">
+            <label class="lbl" for="schedPreset">SMTP-Safe Preset</label>
+            <select id="schedPreset" onchange="applySchedPreset(this.value)">
+              <option value="weekly">Weekly Conservative — 1 week, 20 letters (~2.9/day, Recommended)</option>
+              <option value="3days">Every 3 Days Steady — 3 days, 15 letters (~5/day)</option>
+              <option value="daily">Daily Low-Volume — 1 day, 10 letters (~10/day)</option>
+              <option value="12h">Every 12 Hours Light — 12 hours, 5 letters (~10/day)</option>
+              <option value="custom">Custom interval &amp; batch</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="lbl" for="schedVal">Every</label>
+            <input id="schedVal" type="number" min="1" max="365" value="7" oninput="updateRateBadge()">
+          </div>
+          <div class="field">
+            <label class="lbl" for="schedUnit">Unit</label>
+            <select id="schedUnit" onchange="updateRateBadge()">
+              <option value="hours">Hours</option>
+              <option value="days" selected>Days</option>
+              <option value="weeks">Weeks</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="lbl" for="schedLimit">Batch Limit</label>
+            <input id="schedLimit" type="number" min="1" max="200" value="20" oninput="updateRateBadge()">
+          </div>
+        </div>
+        <div class="check-row">
+          <label class="chk">
+            <input id="schedSend" type="checkbox" onchange="updateRateBadge()">
+            <span><code>--send</code> (requires <code>FDB_SMTP_PASS</code> in container env)</span>
+          </label>
+          <label class="chk">
+            <input id="schedInbox" type="checkbox">
+            <span><code>--inbox</code></span>
+          </label>
+        </div>
+        <div id="schedRateInfo" class="card-desc" style="color: var(--teal); font-weight: 600;"></div>
+        <div id="schedStatusInfo" class="card-desc" style="font-family: var(--mono); font-size: 0.78rem;"></div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="saveSchedule()">💾 Save Schedule</button>
+          <button class="btn" onclick="runScheduleNow()">▶ Run Scheduled Job Now</button>
         </div>
       </div>
 
@@ -1152,7 +1209,109 @@ function clearOut() {
   document.getElementById('consoleOut').textContent = '';
 }
 
+function applySchedPreset(preset) {
+  const map = {
+    weekly: [1, 'weeks', 20],
+    '3days': [3, 'days', 15],
+    daily: [1, 'days', 10],
+    '12h': [12, 'hours', 5],
+  };
+  if (map[preset]) {
+    document.getElementById('schedVal').value = map[preset][0];
+    document.getElementById('schedUnit').value = map[preset][1];
+    document.getElementById('schedLimit').value = map[preset][2];
+  }
+  updateRateBadge();
+}
+
+function updateRateBadge() {
+  const v = Math.max(1, parseInt(val('schedVal') || '1', 10));
+  const u = val('schedUnit') || 'days';
+  const lim = Math.max(1, parseInt(val('schedLimit') || '20', 10));
+  const hrs = u === 'hours' ? v : u === 'days' ? v * 24 : v * 168;
+  const perDay = (lim * 24) / hrs;
+  const el = document.getElementById('schedRateInfo');
+  if (chk('schedSend') && hrs < 4) {
+    el.style.color = 'var(--red)';
+    el.textContent = `⚠️ ~${perDay.toFixed(1)} emails/day — blocked: min 4h interval required when --send is enabled.`;
+  } else if (perDay > 25) {
+    el.style.color = 'var(--amber)';
+    el.textContent = `⚠️ ~${perDay.toFixed(1)} emails/day — elevated volume; consider lowering batch or increasing interval.`;
+  } else {
+    el.style.color = 'var(--teal)';
+    el.textContent = `✓ ~${perDay.toFixed(1)} emails/day — realistic SMTP-safe cadence.`;
+  }
+}
+
+async function loadSchedule() {
+  try {
+    const r = await fetch('/api/schedule');
+    const data = await r.json();
+    const s = data.schedule || {};
+    document.getElementById('schedEnabled').checked = !!s.enabled;
+    document.getElementById('schedVal').value = s.every_value || 7;
+    document.getElementById('schedUnit').value = s.every_unit || 'days';
+    document.getElementById('schedLimit').value = s.limit || 20;
+    document.getElementById('schedSend').checked = !!s.send;
+    document.getElementById('schedInbox').checked = !!s.inbox;
+    document.getElementById('schedBadge').textContent = s.enabled ? 'ACTIVE' : 'OFF';
+    document.getElementById('schedBadge').style.color = s.enabled ? 'var(--emerald)' : 'var(--amber)';
+    const last = s.last_run_at ? new Date(s.last_run_at * 1000).toLocaleString() : 'never';
+    const next = s.next_run_at ? new Date(s.next_run_at * 1000).toLocaleString() : 'not scheduled';
+    const passInfo = s.smtp_pass_configured ? 'FDB_SMTP_PASS: set' : 'FDB_SMTP_PASS: not set';
+    document.getElementById('schedStatusInfo').textContent = `Last: ${last} (${s.last_status || '-'}) | Next: ${next} | ${passInfo}`;
+    updateRateBadge();
+  } catch (e) {}
+}
+
+async function saveSchedule() {
+  setState('busy', 'POST /api/schedule');
+  const payload = {
+    enabled: chk('schedEnabled'),
+    every_value: parseInt(val('schedVal') || '7', 10),
+    every_unit: val('schedUnit') || 'days',
+    limit: parseInt(val('schedLimit') || '20', 10),
+    send: chk('schedSend'),
+    inbox: chk('schedInbox'),
+  };
+  try {
+    const r = await fetch('/api/schedule', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const res = await r.json();
+    if (!r.ok || !res.ok) {
+      setState('err');
+      document.getElementById('consoleOut').textContent = 'Schedule error: ' + (res.error || r.statusText);
+      return;
+    }
+    setState('ok');
+    document.getElementById('consoleOut').textContent = 'Schedule saved:\n' + JSON.stringify(res.schedule, null, 2);
+    loadSchedule();
+  } catch (e) {
+    setState('err');
+    document.getElementById('consoleOut').textContent = 'Schedule request failed: ' + e;
+  }
+}
+
+async function runScheduleNow() {
+  setState('busy', 'POST /api/schedule/run-now');
+  try {
+    const r = await fetch('/api/schedule/run-now', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}' });
+    const res = await r.json();
+    document.getElementById('consoleOut').textContent = [res.stdout, res.stderr].filter(Boolean).join('\n--- STDERR ---\n') || '(no output)';
+    setState(res.ok ? 'ok' : 'err');
+    loadMeta();
+    loadSchedule();
+  } catch (e) {
+    setState('err');
+    document.getElementById('consoleOut').textContent = 'Run failed: ' + e;
+  }
+}
+
 loadMeta();
+loadSchedule();
 </script>
 </body>
 </html>
