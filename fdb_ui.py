@@ -25,7 +25,7 @@ CLI_SCRIPT = ROOT / 'fuck_data_brokers.py'
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from fuck_data_brokers import commands, errors, laws, mcp_server, person, persona, replies, roster, storage, tracker  # noqa: E402
+from fuck_data_brokers import clock, commands, errors, laws, mcp_server, person, persona, records, replies, roster, storage, tracker  # noqa: E402
 
 
 def list_all_personas() -> list[dict]:
@@ -225,6 +225,8 @@ def sh_quote(s: str) -> str:
 
 
 SCHEDULE_LOCK = threading.Lock()
+ACTIVE_PROC_LOCK = threading.Lock()
+ACTIVE_PROC: subprocess.Popen | None = None
 UNIT_SECONDS = {'hours': 3600, 'days': 86400, 'weeks': 604800}
 DEFAULT_SCHEDULE = {
     'enabled': False,
@@ -247,6 +249,45 @@ def schedule_path() -> Path:
     return storage.home() / 'schedule.json'
 
 
+def compute_remaining_counts() -> dict:
+    """Count queued unsent email drafts and remaining eligible un-asked email brokers."""
+    try:
+        with storage.one_at_a_time():
+            state = storage.load()
+            held_refs = tracker.held(state)
+            unsent_drafts = len([i for i in records.unsent(state) if i['ref'] not in held_refs])
+            profile = state.get('profile') or {}
+            place = profile.get('place')
+            asked = {
+                r['broker'] for r in state.get('requests', {}).values()
+                if r.get('state') not in ('done', 'no_record')
+                or r.get('sent_at', 0) > clock.now() - tracker.AGAIN_DAYS * clock.DAY
+            }
+            asked |= {
+                state['brokers'][k].get('same_as')
+                for k in asked if k in state.get('brokers', {})
+            } - {None}
+            skipped = set(state.get('skip', []))
+            unasked = 0
+            for key, broker in state.get('brokers', {}).items():
+                if (
+                    key in asked or key in skipped or broker.get('same_as')
+                    or key.startswith('app-')
+                    or (place and place not in broker.get('only', laws.PLACES))
+                    or not tracker.business_ok(state, broker, '')
+                    or not broker.get('email')
+                ):
+                    continue
+                unasked += 1
+            return {
+                'unsent_drafts': unsent_drafts,
+                'unasked_brokers': unasked,
+                'total_remaining': unsent_drafts + unasked,
+            }
+    except Exception:
+        return {'unsent_drafts': 0, 'unasked_brokers': 0, 'total_remaining': 0}
+
+
 def load_schedule() -> dict:
     with SCHEDULE_LOCK:
         path = schedule_path()
@@ -261,6 +302,9 @@ def load_schedule() -> dict:
         data['smtp_pass_configured'] = bool(
             os.environ.get('FDB_SMTP_PASS') or load_mail(include_secret=True).get('smtp_pass')
         )
+        with ACTIVE_PROC_LOCK:
+            data['running'] = ACTIVE_PROC is not None and ACTIVE_PROC.poll() is None
+        data['remaining'] = compute_remaining_counts()
         return data
 
 
@@ -323,19 +367,54 @@ def save_schedule(payload: dict) -> dict:
 
 
 def execute_scheduled_auto(cfg: dict) -> dict:
+    global ACTIVE_PROC
     args = ['auto', '--limit', str(cfg.get('limit') or 20)]
     if cfg.get('send'):
         args.append('--send')
     if cfg.get('inbox'):
         args.append('--inbox')
-    env_overrides = {
-        k: v for k, v in (
-            ('FDB_SMTP_HOST', cfg.get('smtp_host', '')),
-            ('FDB_SMTP_PORT', cfg.get('smtp_port', '')),
-            ('FDB_IMAP_HOST', cfg.get('imap_host', '')),
-        ) if v
+    env = os.environ.copy()
+    env['PYTHONUNBUFFERED'] = '1'
+    apply_mail_env(env)
+    for k, env_k in (('smtp_host', 'FDB_SMTP_HOST'), ('smtp_port', 'FDB_SMTP_PORT'), ('imap_host', 'FDB_IMAP_HOST')):
+        if cfg.get(k):
+            env[env_k] = cfg[k]
+
+    cmd = [sys.executable, str(CLI_SCRIPT), *args]
+    with ACTIVE_PROC_LOCK:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
+        ACTIVE_PROC = proc
+
+    stopped = False
+    try:
+        stdout, stderr = proc.communicate(timeout=300)
+        rc = proc.returncode
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        stdout, stderr = proc.communicate()
+        rc = -1
+        stderr = (stderr or '') + '\nScheduled auto run timed out after 300s.'
+    finally:
+        with ACTIVE_PROC_LOCK:
+            if ACTIVE_PROC is proc:
+                ACTIVE_PROC = None
+
+    if rc in (-15, -9):
+        stopped = True
+    res = {
+        'ok': rc == 0,
+        'returncode': rc,
+        'command': 'python3 fuck_data_brokers.py ' + ' '.join(sh_quote(a) for a in args),
+        'stdout': stdout or '',
+        'stderr': stderr or '',
     }
-    res = run_cli_command(args, env_overrides=env_overrides or None)
     now = int(time.time())
     unit = cfg.get('every_unit', 'days')
     val = int(cfg.get('every_value') or 7)
@@ -354,11 +433,37 @@ def execute_scheduled_auto(cfg: dict) -> dict:
                 pass
         data['last_run_at'] = now
         data['next_run_at'] = (now + interval) if data.get('enabled') else 0
-        data['last_status'] = 'ok' if res.get('ok') else 'error'
+        data['last_status'] = 'stopped' if stopped else ('ok' if res.get('ok') else 'error')
         data['last_output'] = combined[-4000:]
         path.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
         storage.only_you(path, 0o600)
     return res
+
+
+def stop_schedule() -> dict:
+    """Disable Auto-Schedule and terminate any active scheduled subprocess immediately."""
+    terminated = False
+    with ACTIVE_PROC_LOCK:
+        if ACTIVE_PROC is not None and ACTIVE_PROC.poll() is None:
+            ACTIVE_PROC.terminate()
+            terminated = True
+    with SCHEDULE_LOCK:
+        path = schedule_path()
+        data = dict(DEFAULT_SCHEDULE)
+        if path.is_file():
+            try:
+                loaded = json.loads(path.read_text(encoding='utf-8'))
+                if isinstance(loaded, dict):
+                    data.update({k: loaded[k] for k in DEFAULT_SCHEDULE if k in loaded})
+            except Exception:
+                pass
+        data['enabled'] = False
+        data['next_run_at'] = 0
+        if terminated:
+            data['last_status'] = 'stopped'
+        path.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+        storage.only_you(path, 0o600)
+    return {'ok': True, 'terminated': terminated, 'schedule': load_schedule()}
 
 
 def scheduler_loop() -> None:
@@ -517,6 +622,13 @@ class KuroNekoHandler(http.server.BaseHTTPRequestHandler):
                 cfg = load_schedule()
                 res = execute_scheduled_auto(cfg)
                 self._send_json(200, {**res, 'schedule': load_schedule()})
+            except Exception as exc:
+                self._send_json(500, {'ok': False, 'error': str(exc)})
+            return
+
+        if parsed.path == '/api/schedule/stop':
+            try:
+                self._send_json(200, stop_schedule())
             except Exception as exc:
                 self._send_json(500, {'ok': False, 'error': str(exc)})
             return

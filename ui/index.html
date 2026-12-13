@@ -361,6 +361,33 @@
   .status-dot.busy { background: var(--amber); animation: pulse 0.9s infinite; }
   .status-dot.err { background: var(--red); }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+  .sched-status-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .red-pulse-dot {
+    display: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--red);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75);
+    animation: pulseRed 1.4s infinite;
+  }
+  .red-pulse-dot.active { display: inline-block; }
+  @keyframes pulseRed {
+    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75); }
+    70% { transform: scale(1.1); box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+  }
+  .btn.danger {
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(239, 68, 68, 0.55);
+    color: #fca5a5;
+  }
+  .btn.danger:hover { background: rgba(239, 68, 68, 0.28); color: #fff; border-color: var(--red); }
 </style>
 </head>
 <body>
@@ -840,7 +867,10 @@
       <div class="card">
         <div class="card-head">
           <h2 class="card-title">Auto-Schedule (24/7) <span class="cmd-tag">schedule</span></h2>
-          <span class="badge" id="schedBadge">OFF</span>
+          <div class="sched-status-col">
+            <span class="badge" id="schedBadge">OFF</span>
+            <span class="red-pulse-dot" id="schedPulseDot" title="Auto-Schedule is running"></span>
+          </div>
         </div>
         <p class="card-desc">Runs <code>auto</code> automatically in the background (persisted in <code>schedule.json</code>).</p>
         <label class="chk">
@@ -886,10 +916,13 @@
           </label>
         </div>
         <div id="schedRateInfo" class="card-desc" style="color: var(--teal); font-weight: 600;"></div>
-        <div id="schedStatusInfo" class="card-desc" style="font-family: var(--mono); font-size: 0.78rem;"></div>
+        <div id="schedCountdown" class="card-desc" style="font-family: var(--mono); font-size: 0.82rem; color: var(--cyan); font-weight: 650;"></div>
+        <div id="schedRemaining" class="card-desc" style="font-family: var(--mono); font-size: 0.8rem; color: var(--amber);"></div>
+        <div id="schedStatusInfo" class="card-desc" style="font-family: var(--mono); font-size: 0.76rem;"></div>
         <div class="btn-row">
           <button class="btn primary" onclick="saveSchedule()">💾 Save Schedule</button>
-          <button class="btn" onclick="runScheduleNow()">▶ Run Scheduled Job Now</button>
+          <button class="btn" onclick="runScheduleNow()">▶ Run Now</button>
+          <button class="btn danger" onclick="stopSchedule()">🛑 Stop</button>
         </div>
       </div>
 
@@ -1278,24 +1311,70 @@ function updateRateBadge() {
   }
 }
 
+let currentScheduleState = null;
+
+function formatDuration(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  const parts = [];
+  if (d) parts.push(`${d}d`);
+  if (h || d) parts.push(`${h}h`);
+  if (m || h || d) parts.push(`${m}m`);
+  parts.push(`${s}s`);
+  return parts.join(' ');
+}
+
+function tickCountdown() {
+  const el = document.getElementById('schedCountdown');
+  if (!el || !currentScheduleState) return;
+  const s = currentScheduleState;
+  if (s.running) {
+    el.textContent = '⏳ Running scheduled batch right now...';
+    return;
+  }
+  if (!s.enabled || !s.next_run_at) {
+    el.textContent = '⏱️ Next batch: paused (Auto-Schedule OFF)';
+    return;
+  }
+  const diff = s.next_run_at - Math.floor(Date.now() / 1000);
+  if (diff <= 0) {
+    el.textContent = '⏳ Batch due — starting shortly...';
+  } else {
+    el.textContent = `⏱️ Next batch in: ${formatDuration(diff)}`;
+  }
+}
+
 async function loadSchedule() {
   try {
     const r = await fetch('/api/schedule');
     const data = await r.json();
     const s = data.schedule || {};
+    currentScheduleState = s;
     document.getElementById('schedEnabled').checked = !!s.enabled;
     document.getElementById('schedVal').value = s.every_value || 7;
     document.getElementById('schedUnit').value = s.every_unit || 'days';
     document.getElementById('schedLimit').value = s.limit || 20;
     document.getElementById('schedSend').checked = !!s.send;
     document.getElementById('schedInbox').checked = !!s.inbox;
-    document.getElementById('schedBadge').textContent = s.enabled ? 'ACTIVE' : 'OFF';
-    document.getElementById('schedBadge').style.color = s.enabled ? 'var(--emerald)' : 'var(--amber)';
+    const badge = document.getElementById('schedBadge');
+    const dot = document.getElementById('schedPulseDot');
+    badge.textContent = s.running ? 'RUNNING' : (s.enabled ? 'ACTIVE' : 'OFF');
+    badge.style.color = s.enabled ? 'var(--emerald)' : 'var(--amber)';
+    dot.classList.toggle('active', !!(s.enabled || s.running));
+
+    const rem = s.remaining || {};
+    document.getElementById('schedRemaining').textContent =
+      `✉️ Remaining: ${rem.total_remaining ?? 0} total (${rem.unsent_drafts ?? 0} queued drafts + ${rem.unasked_brokers ?? 0} unasked email brokers)`;
+
     const last = s.last_run_at ? new Date(s.last_run_at * 1000).toLocaleString() : 'never';
     const next = s.next_run_at ? new Date(s.next_run_at * 1000).toLocaleString() : 'not scheduled';
     const passInfo = s.smtp_pass_configured ? 'FDB_SMTP_PASS: set' : 'FDB_SMTP_PASS: not set';
     document.getElementById('schedStatusInfo').textContent = `Last: ${last} (${s.last_status || '-'}) | Next: ${next} | ${passInfo}`;
     updateRateBadge();
+    tickCountdown();
   } catch (e) {}
 }
 
@@ -1342,6 +1421,22 @@ async function runScheduleNow() {
   } catch (e) {
     setState('err');
     document.getElementById('consoleOut').textContent = 'Run failed: ' + e;
+  }
+}
+
+async function stopSchedule() {
+  setState('busy', 'POST /api/schedule/stop');
+  try {
+    const r = await fetch('/api/schedule/stop', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}' });
+    const res = await r.json();
+    setState(res.ok ? 'ok' : 'err');
+    document.getElementById('consoleOut').textContent =
+      `Auto-Schedule stopped.${res.terminated ? ' Active batch process terminated.' : ''}\n` +
+      JSON.stringify(res.schedule, null, 2);
+    loadSchedule();
+  } catch (e) {
+    setState('err');
+    document.getElementById('consoleOut').textContent = 'Stop failed: ' + e;
   }
 }
 
@@ -1415,6 +1510,7 @@ async function clearMailPass() {
 loadMeta();
 loadMail();
 loadSchedule();
+setInterval(tickCountdown, 1000);
 </script>
 </body>
 </html>
