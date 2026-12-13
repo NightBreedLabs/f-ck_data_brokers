@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KuroNeko Privacy Ops — f*ck_data_brokers</title>
+<style>
+  :root {
+    --bg: #080c14;
+    --bg-elev: #0f1624;
+    --card: #131c2e;
+    --card-2: #19243a;
+    --border: #253451;
+    --border-hi: #38bdf8;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --cyan: #38bdf8;
+    --teal: #2dd4bf;
+    --amber: #fbbf24;
+    --emerald: #10b981;
+    --red: #ef4444;
+    --cobalt: #60a5fa;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: radial-gradient(1200px 600px at 85% -10%, rgba(56,189,248,0.09), transparent 60%),
+                radial-gradient(900px 500px at 10% 0%, rgba(45,212,191,0.07), transparent 55%),
+                var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.45;
+    min-height: 100vh;
+  }
+  .shell {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 18px 20px 28px;
+    display: grid;
+    gap: 16px;
+  }
+  /* Header with KuroNeko Mascot */
+  .hero {
+    background: linear-gradient(135deg, rgba(19,28,46,0.96), rgba(15,22,36,0.96));
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+  }
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--teal), var(--cyan), var(--amber));
+  }
+  .hero-left {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    min-width: 0;
+  }
+  .mascot-wrap {
+    width: 92px;
+    height: 92px;
+    flex-shrink: 0;
+    border-radius: 14px;
+    background: radial-gradient(circle at 50% 35%, #1e2d4a, #0b111d 80%);
+    border: 1px solid rgba(56,189,248,0.35);
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 24px rgba(56,189,248,0.14);
+  }
+  .hero-title {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-size: 0.72rem;
+    font-weight: 650;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(56,189,248,0.4);
+    background: rgba(56,189,248,0.12);
+    color: var(--cyan);
+    font-family: var(--mono);
+  }
+  .badge.amber {
+    border-color: rgba(251,191,36,0.4);
+    background: rgba(251,191,36,0.12);
+    color: var(--amber);
+  }
+  .neko-quote {
+    margin: 5px 0 0;
+    color: var(--teal);
+    font-size: 0.92rem;
+    font-weight: 500;
+  }
+  .hero-stats {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .stat-pill {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px 14px;
+    text-align: right;
+    min-width: 104px;
+  }
+  .stat-pill .k { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-pill .v { font-size: 1.05rem; font-weight: 700; color: var(--cyan); font-family: var(--mono); }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+  }
+  .tab-btn {
+    background: var(--bg-elev);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 15px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .tab-btn:hover { color: var(--text); border-color: var(--cyan); }
+  .tab-btn.active {
+    background: linear-gradient(180deg, rgba(56,189,248,0.18), rgba(45,212,191,0.1));
+    color: var(--cyan);
+    border-color: var(--cyan);
+    box-shadow: 0 0 16px rgba(56,189,248,0.15);
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: grid; gap: 16px; }
+
+  /* Grid & Cards */
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    position: relative;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .cmd-tag {
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    color: var(--teal);
+    background: rgba(45,212,191,0.1);
+    border: 1px solid rgba(45,212,191,0.3);
+    padding: 2px 7px;
+    border-radius: 6px;
+  }
+  .card-desc {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--muted);
+  }
+
+  /* Forms & Controls */
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 10px;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field.full { grid-column: 1 / -1; }
+  label.lbl {
+    font-size: 0.78rem;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  input[type="text"], input[type="email"], input[type="number"], input[type="password"], input[type="url"], select, textarea {
+    width: 100%;
+    background: var(--bg-elev);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 0.88rem;
+    font-family: var(--sans);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  textarea { font-family: var(--mono); min-height: 76px; resize: vertical; }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--cyan);
+    box-shadow: 0 0 0 2px rgba(56,189,248,0.16);
+  }
+
+  /* Custom Checkboxes & Switches */
+  .check-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 18px;
+    align-items: center;
+  }
+  .chk {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 0.86rem;
+    color: var(--text);
+    user-select: none;
+  }
+  .chk input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    border: 1.5px solid var(--border-hi);
+    background: var(--bg-elev);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .chk input[type="checkbox"]:checked {
+    background: var(--cyan);
+    border-color: var(--cyan);
+  }
+  .chk input[type="checkbox"]:checked::after {
+    content: "✓";
+    color: #06121e;
+    font-size: 12px;
+    font-weight: 900;
+    line-height: 1;
+  }
+
+  /* Buttons */
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: auto; }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--text);
+    border-radius: 9px;
+    padding: 8px 14px;
+    font-size: 0.86rem;
+    font-weight: 650;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .btn.primary {
+    background: linear-gradient(135deg, #0284c7, #0d9488);
+    border-color: transparent;
+    color: #f8fafc;
+  }
+  .btn.primary:hover { filter: brightness(1.12); color: #fff; }
+  .btn.amber {
+    background: rgba(251,191,36,0.14);
+    border-color: rgba(251,191,36,0.45);
+    color: var(--amber);
+  }
+  .btn.amber:hover { background: rgba(251,191,36,0.24); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Console & Command Preview */
+  .console-card {
+    background: #060910;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .console-bar {
+    background: var(--bg-elev);
+    border-bottom: 1px solid var(--border);
+    padding: 9px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .cmd-preview {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--teal);
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .console-out {
+    margin: 0;
+    padding: 14px 16px;
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    color: #cbd5e1;
+    min-height: 190px;
+    max-height: 380px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .status-dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--emerald);
+    margin-right: 6px;
+  }
+  .status-dot.busy { background: var(--amber); animation: pulse 0.9s infinite; }
+  .status-dot.err { background: var(--red); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- HERO HEADER -->
+  <header class="hero">
+    <div class="hero-left">
+      <div class="mascot-wrap" title="KuroNeko — Privacy Ops Companion">
+        <!-- Cute Non-Pink Catgirl SVG (Midnight Obsidian / Ice Cyan / Amber Eyes) -->
+        <svg viewBox="0 0 120 120" width="84" height="84" aria-hidden="true">
+          <!-- Cat Ears -->
+          <polygon points="22,48 16,12 46,30" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2" stroke-linejoin="round"/>
+          <polygon points="24,42 21,20 40,32" fill="#0f172a"/>
+          <polygon points="25,40 23,24 36,33" fill="#2dd4bf" opacity="0.55"/>
+
+          <polygon points="98,48 104,12 74,30" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2" stroke-linejoin="round"/>
+          <polygon points="96,42 99,20 80,32" fill="#0f172a"/>
+          <polygon points="95,40 97,24 84,33" fill="#2dd4bf" opacity="0.55"/>
+
+          <!-- Back Hair -->
+          <path d="M24,48 C18,74 22,98 34,108 L86,108 C98,98 102,74 96,48 Z" fill="#0f172a"/>
+          <!-- Face -->
+          <path d="M32,46 C32,32 88,32 88,46 C88,68 78,86 60,88 C42,86 32,68 32,46 Z" fill="#f1e4d8"/>
+          <!-- Bangs -->
+          <path d="M26,50 C30,26 90,26 94,50 C86,38 78,44 72,52 C66,40 58,40 54,53 C46,42 36,40 26,50 Z" fill="#111827"/>
+          <path d="M36,36 C48,30 72,30 84,36" stroke="#38bdf8" stroke-width="1.4" fill="none" opacity="0.5"/>
+
+          <!-- Glowing Amber Cat Eyes -->
+          <ellipse cx="46" cy="59" rx="6.2" ry="7.2" fill="#0f172a"/>
+          <ellipse cx="46" cy="59.5" rx="4.4" ry="5.6" fill="#f59e0b"/>
+          <ellipse cx="46" cy="59.5" rx="1.6" ry="4.4" fill="#090d16"/>
+          <circle cx="44" cy="56.5" r="1.7" fill="#ffffff"/>
+
+          <ellipse cx="74" cy="59" rx="6.2" ry="7.2" fill="#0f172a"/>
+          <ellipse cx="74" cy="59.5" rx="4.4" ry="5.6" fill="#f59e0b"/>
+          <ellipse cx="74" cy="59.5" rx="1.6" ry="4.4" fill="#090d16"/>
+          <circle cx="72" cy="56.5" r="1.7" fill="#ffffff"/>
+
+          <!-- Cute Cat Mouth & Whisker Marks -->
+          <path d="M55,72 Q57.5,75 60,72 Q62.5,75 65,72" fill="none" stroke="#334155" stroke-width="1.8" stroke-linecap="round"/>
+          <polygon points="59,68 61,68 60,69.8" fill="#334155"/>
+          <line x1="35" y1="67" x2="41" y2="66" stroke="#64748b" stroke-width="1.1" opacity="0.65"/>
+          <line x1="35" y1="71" x2="41" y2="70" stroke="#64748b" stroke-width="1.1" opacity="0.65"/>
+          <line x1="79" y1="66" x2="85" y2="67" stroke="#64748b" stroke-width="1.1" opacity="0.65"/>
+          <line x1="79" y1="70" x2="85" y2="71" stroke="#64748b" stroke-width="1.1" opacity="0.65"/>
+
+          <!-- Tactical Hoodie & Gold Bell Collar -->
+          <path d="M28,112 C32,92 44,88 60,88 C76,88 88,92 92,112 Z" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+          <rect x="46" y="86" width="28" height="6" rx="3" fill="#0f172a" stroke="#2dd4bf" stroke-width="1.2"/>
+          <circle cx="60" cy="94" r="4.5" fill="#fbbf24" stroke="#92400e" stroke-width="1"/>
+          <circle cx="60" cy="95" r="1.1" fill="#451a03"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="hero-title">
+          KuroNeko Privacy Ops
+          <span class="badge">f*ck_data_brokers</span>
+          <span class="badge amber" id="verBadge">loading...</span>
+        </h1>
+        <p class="neko-quote" id="nekoQuote">"Ready to shred those broker dossiers, Boss. Pick your targets — Nya~"</p>
+      </div>
+    </div>
+    <div class="hero-stats">
+      <div class="stat-pill">
+        <div class="k">Brokers</div>
+        <div class="v" id="statBrokers">0</div>
+      </div>
+      <div class="stat-pill">
+        <div class="k">Requests</div>
+        <div class="v" id="statRequests">0</div>
+      </div>
+      <div class="stat-pill">
+        <div class="k">B2B Mode</div>
+        <div class="v" id="statBiz">OFF</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- TABS -->
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="ops">🐾 Ops Deck &amp; Setup</button>
+    <button class="tab-btn" data-tab="letters">✉️ Letters &amp; Forms</button>
+    <button class="tab-btn" data-tab="tracker">📡 Tracker &amp; Replies</button>
+    <button class="tab-btn" data-tab="auto">⚡ Auto, Personas &amp; Security</button>
+  </nav>
+
+  <!-- TAB 1: OPS DECK & SETUP -->
+  <section class="tab-panel active" id="tab-ops">
+    <div class="grid-2">
+      <!-- Profile Setup -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Identity &amp; Jurisdiction <span class="cmd-tag">setup</span></h2>
+          <button class="btn" onclick="loadMeta()">↻ Reload</button>
+        </div>
+        <p class="card-desc">Saved locally in <code>~/.fuck_data_brokers/state.json</code>. Only minimum details are sent to brokers.</p>
+        <div class="form-grid">
+          <div class="field">
+            <label class="lbl" for="profName">Full Legal Name *</label>
+            <input id="profName" type="text" placeholder="Jose Cortes">
+          </div>
+          <div class="field">
+            <label class="lbl" for="profEmail">Primary Email *</label>
+            <input id="profEmail" type="email" placeholder="you@example.com">
+          </div>
+          <div class="field">
+            <label class="lbl" for="profEmail2">Other Emails (comma-separated)</label>
+            <input id="profEmail2" type="text" placeholder="old1@example.com, old2@example.com">
+          </div>
+          <div class="field">
+            <label class="lbl" for="profAlias">Catch-All Alias Domain (optional)</label>
+            <input id="profAlias" type="text" placeholder="privacy.yourdomain.com">
+          </div>
+          <div class="field">
+            <label class="lbl" for="profCountry">Country / Territory</label>
+            <input id="profCountry" type="text" placeholder="United States">
+          </div>
+          <div class="field">
+            <label class="lbl" for="profCity">City / Town</label>
+            <input id="profCity" type="text" placeholder="Haverhill">
+          </div>
+          <div class="field">
+            <label class="lbl" for="profRegion">State / Province / Region</label>
+            <input id="profRegion" type="text" placeholder="Massachusetts">
+          </div>
+          <div class="field">
+            <label class="lbl" for="profPlace">Privacy Law Jurisdiction</label>
+            <select id="profPlace"></select>
+          </div>
+          <div class="field full">
+            <label class="chk">
+              <input id="profReplyOnly" type="checkbox">
+              <span>Primary email is reply-only (letters list only your other emails to match records)</span>
+            </label>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="saveProfile()">💾 Save Profile</button>
+          <button class="btn" onclick="runCmd(['status'])">📊 Show Status</button>
+        </div>
+      </div>
+
+      <!-- Quick Controls -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Broker Registry &amp; Global Toggles</h2>
+        </div>
+        <p class="card-desc">Refresh the public broker list, toggle B2B work-contact brokers, or check official steps for your area.</p>
+        <div class="check-row" style="padding: 8px 10px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px;">
+          <label class="chk">
+            <input id="bizToggle" type="checkbox" onchange="toggleBusiness(this.checked)">
+            <span><strong>Business Brokers (B2B):</strong> Include companies that sell work contacts (<code>business on/off</code>)</span>
+          </label>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="runCmd(['brokers'])">🌐 Download / Refresh Broker List (brokers)</button>
+          <button class="btn" onclick="runCmd(['more'])">🛡️ Official Opt-Out Steps (more)</button>
+          <button class="btn" onclick="runCmd(['update'])">🔄 Check Version (update)</button>
+        </div>
+        <div class="field full">
+          <label class="lbl">Current Status Snapshot</label>
+          <textarea id="statusBox" readonly style="min-height: 145px;"></textarea>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: LETTERS & FORMS -->
+  <section class="tab-panel" id="tab-letters">
+    <div class="grid-3">
+      <!-- Letters -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Draft Deletion Letters <span class="cmd-tag">letters</span></h2>
+        </div>
+        <p class="card-desc">Generate legal deletion/opt-out drafts in your outbox.</p>
+        <div class="form-grid">
+          <div class="field">
+            <label class="lbl" for="letLimit">--limit</label>
+            <input id="letLimit" type="number" min="1" max="500" value="20">
+          </div>
+          <div class="field">
+            <label class="lbl" for="letMatch">--match (optional name filter)</label>
+            <input id="letMatch" type="text" placeholder="e.g. spokeo or google">
+          </div>
+          <div class="field full">
+            <label class="chk">
+              <input id="letEverything" type="checkbox">
+              <span><code>--everything</code> — Delete entire account &amp; all data for matched platform</span>
+            </label>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="doLetters()">✉️ Generate Drafts</button>
+        </div>
+      </div>
+
+      <!-- Forms -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Web-Form Brokers <span class="cmd-tag">forms</span></h2>
+        </div>
+        <p class="card-desc">Brokers without an email address: get their form URL and copy-paste details.</p>
+        <div class="form-grid">
+          <div class="field">
+            <label class="lbl" for="formLimit">--limit</label>
+            <input id="formLimit" type="number" min="1" max="200" value="10">
+          </div>
+          <div class="field">
+            <label class="lbl" for="formMatch">--match (optional)</label>
+            <input id="formMatch" type="text" placeholder="broker name">
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="doForms()">📋 List Forms</button>
+        </div>
+      </div>
+
+      <!-- Send -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Send Drafts via SMTP <span class="cmd-tag">send</span></h2>
+        </div>
+        <p class="card-desc">Send queued drafts from your mailbox. Credentials stay in memory only for this run.</p>
+        <div class="form-grid">
+          <div class="field">
+            <label class="lbl" for="sendLimit">--limit</label>
+            <input id="sendLimit" type="number" min="1" max="200" value="20">
+          </div>
+          <div class="field">
+            <label class="lbl" for="smtpPass">FDB_SMTP_PASS (app password)</label>
+            <input id="smtpPass" type="password" placeholder="optional if env already set">
+          </div>
+          <div class="field">
+            <label class="lbl" for="smtpHost">FDB_SMTP_HOST (optional)</label>
+            <input id="smtpHost" type="text" placeholder="smtp.gmail.com">
+          </div>
+          <div class="field">
+            <label class="lbl" for="smtpPort">FDB_SMTP_PORT (optional)</label>
+            <input id="smtpPort" type="text" placeholder="587">
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn amber" onclick="doSend()">🚀 Send Drafts</button>
+        </div>
+      </div>
+
+      <!-- Sent -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Mark Sent Manually <span class="cmd-tag">sent</span></h2>
+        </div>
+        <p class="card-desc">Record that you sent drafts yourself (space-separated <code>req-...</code> or <code>REF:LABEL</code>).</p>
+        <div class="field">
+          <label class="lbl" for="sentRefs">Request Refs</label>
+          <input id="sentRefs" type="text" placeholder="req-abc123 req-def456">
+        </div>
+        <label class="chk">
+          <input id="sentAll" type="checkbox" onchange="document.getElementById('sentRefs').disabled = this.checked;">
+          <span>Mark <code>all</code> pending drafts as sent</span>
+        </label>
+        <div class="btn-row">
+          <button class="btn primary" onclick="doSent()">✅ Record Sent</button>
+        </div>
+      </div>
+
+      <!-- Checkform -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Inspect Broker Form <span class="cmd-tag">checkform</span></h2>
+        </div>
+        <p class="card-desc">Read a broker's form page to see what fields it asks for before you fill it.</p>
+        <div class="form-grid">
+          <div class="field">
+            <label class="lbl" for="cfRef">Request Ref *</label>
+            <input id="cfRef" type="text" placeholder="req-...">
+          </div>
+          <div class="field">
+            <label class="lbl" for="cfUrl">Override URL (optional)</label>
+            <input id="cfUrl" type="url" placeholder="https://...">
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="doCheckform()">🔍 Check Form</button>
+        </div>
+      </div>
+
+      <!-- NoID -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Refuse ID Demand <span class="cmd-tag">noid</span></h2>
+        </div>
+        <p class="card-desc">A broker's form demanded government ID? Generate the follow-up carrying on without it.</p>
+        <div class="field">
+          <label class="lbl" for="noidRef">Request Ref *</label>
+          <input id="noidRef" type="text" placeholder="req-...">
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="doNoid()">🪪 Generate No-ID Follow-up</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: TRACKER & REPLIES -->
+  <section class="tab-panel" id="tab-tracker">
+    <div class="grid-3">
+      <!-- List -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">List Requests <span class="cmd-tag">list</span></h2>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label class="lbl" for="listText">Company Filter (optional)</label>
+            <input id="listText" type="text" placeholder="e.g. whitepages">
+          </div>
+          <div class="field">
+            <label class="lbl" for="listPage">--page</label>
+            <input id="listPage" type="number" min="1" value="1">
+          </div>
+          <div class="field full">
+            <label class="chk">
+              <input id="listHide" type="checkbox">
+              <span><code>--hide</code> — Redact company names &amp; numbers for sharing</span>
+            </label>
+          </div>
+          <div class="field">
+            <label class="lbl" for="theirsRef">--theirs REF (optional)</label>
+            <input id="theirsRef" type="text" placeholder="req-...">
+          </div>
+          <div class="field">
+            <label class="lbl" for="theirsNum">--theirs NUMBER</label>
+            <input id="theirsNum" type="text" placeholder="Case #12345">
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="doList()">📜 Run List</button>
+        </div>
+      </div>
+
+      <!-- Find / Apps / Add -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Search &amp; Custom Brokers <span class="cmd-tag">find / apps / add</span></h2>
+        </div>
+        <div class="field">
+          <label class="lbl" for="searchText">Search Broker / App Name</label>
+          <input id="searchText" type="text" placeholder="e.g. lexisnexis or reddit">
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="runCmd(['find', val('searchText')].filter(Boolean))">🔎 Find Broker</button>
+          <button class="btn" onclick="runCmd(['apps', val('searchText')].filter(Boolean))">📱 Apps &amp; Big Tech</button>
+        </div>
+        <hr style="border:0; border-top:1px solid var(--border); width:100%; margin:4px 0;">
+        <div class="form-grid">
+          <div class="field">
+            <label class="lbl" for="addName">Add Broker Name</label>
+            <input id="addName" type="text" placeholder="Acme Data Corp">
+          </div>
+          <div class="field">
+            <label class="lbl" for="addEmail">Privacy Email</label>
+            <input id="addEmail" type="email" placeholder="privacy@acme.example">
+          </div>
+          <div class="field full">
+            <label class="lbl" for="addWeb">Website (optional)</label>
+            <input id="addWeb" type="url" placeholder="https://acme.example">
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn" onclick="doAddBroker()">➕ Add Broker</button>
+        </div>
+      </div>
+
+      <!-- Skip -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Skip / Unskip <span class="cmd-tag">skip</span></h2>
+        </div>
+        <p class="card-desc">Skip brokers matching text, or skip a specific <code>req-...</code> (or <code>REF:LABEL</code>).</p>
+        <div class="field">
+          <label class="lbl" for="skipText">Broker Text or Request Ref *</label>
+          <input id="skipText" type="text" placeholder="broker name or req-...">
+        </div>
+        <label class="chk">
+          <input id="skipUndo" type="checkbox">
+          <span><code>--undo</code> — Stop skipping</span>
+        </label>
+        <div class="btn-row">
+          <button class="btn primary" onclick="doSkip()">⏭️ Apply Skip</button>
+        </div>
+      </div>
+
+      <!-- Inbox & Chase -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Mailbox &amp; Chasing <span class="cmd-tag">inbox / chase</span></h2>
+        </div>
+        <p class="card-desc">Read broker replies from your mailbox (read-only) or generate overdue reminders &amp; complaints.</p>
+        <div class="form-grid">
+          <div class="field">
+            <label class="lbl" for="imapPass">FDB_SMTP_PASS (if needed for IMAP)</label>
+            <input id="imapPass" type="password" placeholder="app password">
+          </div>
+          <div class="field">
+            <label class="lbl" for="imapHost">FDB_IMAP_HOST (optional)</label>
+            <input id="imapHost" type="text" placeholder="imap.gmail.com">
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="doInbox()">📥 Scan Inbox</button>
+          <button class="btn amber" onclick="runCmd(['chase'])">⚡ Check Chase &amp; Complaints</button>
+        </div>
+      </div>
+
+      <!-- Reply -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Parse Broker Reply <span class="cmd-tag">reply</span></h2>
+        </div>
+        <div class="field">
+          <label class="lbl" for="replyRef">Request Ref (optional if in reply)</label>
+          <input id="replyRef" type="text" placeholder="req-...">
+        </div>
+        <div class="field">
+          <label class="lbl" for="replyText">Paste Broker Reply Text</label>
+          <textarea id="replyText" placeholder="Paste email body here..."></textarea>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="doReply()">💬 Analyze Reply</button>
+        </div>
+      </div>
+
+      <!-- Teach & Share -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Teach Reply Classifier <span class="cmd-tag">teach / share</span></h2>
+        </div>
+        <div class="field">
+          <label class="lbl" for="teachKind">Reply Meaning Kind</label>
+          <select id="teachKind"></select>
+        </div>
+        <div class="field">
+          <label class="lbl" for="teachPhrase">Phrase (2–12 words, no numbers/emails/URLs)</label>
+          <input id="teachPhrase" type="text" placeholder="we have removed your profile">
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="doTeach()">🎓 Teach Rule</button>
+          <button class="btn" onclick="runCmd(['share'])">📤 Share Rules</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: AUTO, PERSONAS & SECURITY -->
+  <section class="tab-panel" id="tab-auto">
+    <div class="grid-3">
+      <!-- Auto -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Full Auto Routine <span class="cmd-tag">auto</span></h2>
+        </div>
+        <p class="card-desc">Run the whole routine in one shot: update list, draft letters, optionally send &amp; scan inbox.</p>
+        <div class="field">
+          <label class="lbl" for="autoLimit">--limit (new letters per run)</label>
+          <input id="autoLimit" type="number" min="1" max="500" value="20">
+        </div>
+        <div class="check-row">
+          <label class="chk">
+            <input id="autoSend" type="checkbox">
+            <span><code>--send</code> (send via SMTP)</span>
+          </label>
+          <label class="chk">
+            <input id="autoInbox" type="checkbox">
+            <span><code>--inbox</code> (scan mailbox replies)</span>
+          </label>
+        </div>
+        <div class="btn-row">
+          <button class="btn amber" onclick="doAuto()">⚡ Run Auto Routine</button>
+        </div>
+      </div>
+
+      <!-- Persona -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Tracker Noise Personas <span class="cmd-tag">persona</span></h2>
+        </div>
+        <p class="card-desc">Feed trackers a harmless decoy persona in an isolated browser profile.</p>
+        <div class="form-grid">
+          <div class="field">
+            <label class="lbl" for="perAction">Action</label>
+            <select id="perAction">
+              <option value="list">list — show all personas</option>
+              <option value="status">status — recent sessions</option>
+              <option value="show">show — inspect persona</option>
+              <option value="run">run — launch decoy session</option>
+              <option value="add">add — import persona JSON file</option>
+              <option value="remove">remove — delete custom persona</option>
+              <option value="template">template — print starter JSON</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="lbl" for="perSelect">Select Persona</label>
+            <select id="perSelect" onchange="if(this.value) document.getElementById('perName').value = this.value;"></select>
+          </div>
+          <div class="field">
+            <label class="lbl" for="perName">Persona Name / File Path</label>
+            <input id="perName" type="text" placeholder="backyard-astronomer">
+          </div>
+          <div class="field">
+            <label class="lbl" for="perMinutes">--minutes</label>
+            <input id="perMinutes" type="number" min="1" max="120" value="5">
+          </div>
+          <div class="field full">
+            <label class="chk">
+              <input id="perShow" type="checkbox">
+              <span><code>--show</code> — Keep browser window visible on screen</span>
+            </label>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="doPersona()">🎭 Run Persona Action</button>
+        </div>
+      </div>
+
+      <!-- Password & MCP -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Leak Check &amp; MCP <span class="cmd-tag">password / mcp</span></h2>
+        </div>
+        <p class="card-desc">Check if a password appears in a known breach (only 5 chars of its SHA-1 hash leave your PC).</p>
+        <div class="field">
+          <label class="lbl" for="pwInput">Password to Check (never saved)</label>
+          <input id="pwInput" type="password" placeholder="Enter password to check...">
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="doPassword()">🔐 Check Password Leak</button>
+          <button class="btn" onclick="showMcpInfo()">🤖 MCP Server Info</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TERMINAL OUTPUT CONSOLE -->
+  <section class="console-card">
+    <div class="console-bar">
+      <div class="cmd-preview" id="cmdPreview">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="cmdText">python3 fuck_data_brokers.py status</span>
+      </div>
+      <div class="btn-row">
+        <button class="btn" onclick="copyOut()">📋 Copy Output</button>
+        <button class="btn" onclick="clearOut()">🧹 Clear</button>
+      </div>
+    </div>
+    <pre class="console-out" id="consoleOut">KuroNeko Privacy Ops initialized. Ready when you are, Boss~ Nya!</pre>
+  </section>
+
+</div>
+
+<script>
+const val = id => document.getElementById(id).value.trim();
+const chk = id => document.getElementById(id).checked;
+
+const QUOTES = {
+  idle: '"Ready to shred those broker dossiers, Boss. Pick your targets — Nya~"',
+  busy: '"Claws out! Running your command right now, Boss..."',
+  ok: '"Mission complete, Boss! Everything came back clean~"',
+  err: '"Hiss! Something hit a snag — check the console below, Boss."'
+};
+
+function setState(mode, cmdDisplay) {
+  const dot = document.getElementById('statusDot');
+  dot.className = 'status-dot' + (mode === 'busy' ? ' busy' : mode === 'err' ? ' err' : '');
+  document.getElementById('nekoQuote').textContent = QUOTES[mode] || QUOTES.idle;
+  if (cmdDisplay) document.getElementById('cmdText').textContent = cmdDisplay;
+}
+
+// Tabs
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+async function loadMeta() {
+  try {
+    const r = await fetch('/api/meta');
+    const data = await r.json();
+    document.getElementById('verBadge').textContent = data.version || 'v?';
+    document.getElementById('statBrokers').textContent = data.brokers_count ?? 0;
+    document.getElementById('statRequests').textContent = data.requests_count ?? 0;
+    document.getElementById('statBiz').textContent = data.business_on ? 'ON' : 'OFF';
+    document.getElementById('bizToggle').checked = !!data.business_on;
+    document.getElementById('statusBox').value = data.status_text || '';
+
+    // Places dropdown
+    const placeSel = document.getElementById('profPlace');
+    placeSel.innerHTML = '';
+    (data.places || []).forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.key;
+      opt.textContent = `${p.label} (${p.law.toUpperCase()})`;
+      placeSel.appendChild(opt);
+    });
+
+    // Profile values
+    const prof = data.profile || {};
+    document.getElementById('profName').value = prof.name || '';
+    document.getElementById('profEmail').value = prof.email || '';
+    document.getElementById('profEmail2').value = prof.email2 || '';
+    document.getElementById('profAlias').value = prof.alias_domain || '';
+    document.getElementById('profCountry').value = prof.country || '';
+    document.getElementById('profCity').value = prof.city || '';
+    document.getElementById('profRegion').value = prof.region || '';
+    document.getElementById('profReplyOnly').checked = !!prof.reply_only;
+    if (prof.place) placeSel.value = prof.place;
+
+    // Teach kinds
+    const teachSel = document.getElementById('teachKind');
+    teachSel.innerHTML = '';
+    (data.teach_kinds || []).forEach(k => {
+      const opt = document.createElement('option');
+      opt.value = k;
+      opt.textContent = k;
+      teachSel.appendChild(opt);
+    });
+
+    // Personas
+    const perSel = document.getElementById('perSelect');
+    perSel.innerHTML = '<option value="">-- choose persona --</option>';
+    (data.personas || []).forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.slug;
+      opt.textContent = `${p.name} (${p.slug})`;
+      perSel.appendChild(opt);
+    });
+  } catch (e) {
+    document.getElementById('consoleOut').textContent = 'Failed to load metadata: ' + e;
+  }
+}
+
+async function saveProfile() {
+  setState('busy', 'POST /api/setup (saving profile)');
+  const payload = {
+    name: val('profName'),
+    email: val('profEmail'),
+    email2: val('profEmail2'),
+    alias_domain: val('profAlias'),
+    country: val('profCountry'),
+    city: val('profCity'),
+    region: val('profRegion'),
+    place: val('profPlace'),
+    reply_only: chk('profReplyOnly'),
+  };
+  try {
+    const r = await fetch('/api/setup', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const res = await r.json();
+    if (!r.ok || !res.ok) {
+      setState('err');
+      document.getElementById('consoleOut').textContent = 'Setup error: ' + (res.error || r.statusText);
+      return;
+    }
+    setState('ok');
+    document.getElementById('consoleOut').textContent =
+      `Profile saved! Rewritten unsent drafts: ${res.rewritten}\n` + JSON.stringify(res.profile, null, 2);
+    loadMeta();
+  } catch (e) {
+    setState('err');
+    document.getElementById('consoleOut').textContent = 'Request failed: ' + e;
+  }
+}
+
+async function runCmd(args, stdinData = null, envOverrides = null) {
+  const preview = 'python3 fuck_data_brokers.py ' + args.join(' ');
+  setState('busy', preview);
+  try {
+    const r = await fetch('/api/run', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ args, stdin: stdinData, env: envOverrides })
+    });
+    const res = await r.json();
+    if (res.command) document.getElementById('cmdText').textContent = res.command;
+    const out = [res.stdout, res.stderr].filter(Boolean).join('\n--- STDERR ---\n') || '(no output)';
+    document.getElementById('consoleOut').textContent = out;
+    setState(res.ok ? 'ok' : 'err');
+    loadMeta();
+  } catch (e) {
+    setState('err');
+    document.getElementById('consoleOut').textContent = 'Execution error: ' + e;
+  }
+}
+
+function toggleBusiness(on) {
+  runCmd(['business', on ? 'on' : 'off']);
+}
+
+function doLetters() {
+  const args = ['letters', '--limit', val('letLimit') || '20'];
+  if (val('letMatch')) args.push('--match', val('letMatch'));
+  if (chk('letEverything')) args.push('--everything');
+  runCmd(args);
+}
+
+function doForms() {
+  const args = ['forms', '--limit', val('formLimit') || '10'];
+  if (val('formMatch')) args.push('--match', val('formMatch'));
+  runCmd(args);
+}
+
+function doSend() {
+  const args = ['send', '--limit', val('sendLimit') || '20'];
+  const env = {
+    FDB_SMTP_PASS: document.getElementById('smtpPass').value,
+    FDB_SMTP_HOST: val('smtpHost'),
+    FDB_SMTP_PORT: val('smtpPort'),
+  };
+  runCmd(args, null, env);
+}
+
+function doSent() {
+  const refs = chk('sentAll') ? ['all'] : val('sentRefs').split(/\s+/).filter(Boolean);
+  if (!refs.length) return alert('Enter at least one request ref or check "all".');
+  runCmd(['sent', ...refs]);
+}
+
+function doCheckform() {
+  if (!val('cfRef')) return alert('Enter a request ref (req-...).');
+  const args = ['checkform', val('cfRef')];
+  if (val('cfUrl')) args.push(val('cfUrl'));
+  runCmd(args);
+}
+
+function doNoid() {
+  if (!val('noidRef')) return alert('Enter a request ref (req-...).');
+  runCmd(['noid', val('noidRef')]);
+}
+
+function doList() {
+  const args = ['list'];
+  if (val('listText')) args.push(val('listText'));
+  if (val('listPage') && val('listPage') !== '1') args.push('--page', val('listPage'));
+  if (chk('listHide')) args.push('--hide');
+  if (val('theirsRef') && val('theirsNum')) args.push('--theirs', val('theirsRef'), val('theirsNum'));
+  runCmd(args);
+}
+
+function doAddBroker() {
+  if (!val('addName') || !val('addEmail')) return alert('Name and email are required.');
+  const args = ['add', val('addName'), val('addEmail')];
+  if (val('addWeb')) args.push(val('addWeb'));
+  runCmd(args);
+}
+
+function doSkip() {
+  if (!val('skipText')) return alert('Enter broker text or request ref.');
+  const args = ['skip', val('skipText')];
+  if (chk('skipUndo')) args.push('--undo');
+  runCmd(args);
+}
+
+function doInbox() {
+  const env = {
+    FDB_SMTP_PASS: document.getElementById('imapPass').value,
+    FDB_IMAP_HOST: val('imapHost'),
+  };
+  runCmd(['inbox'], null, env);
+}
+
+function doReply() {
+  const args = ['reply'];
+  if (val('replyRef')) args.push(val('replyRef'));
+  const txt = document.getElementById('replyText').value;
+  if (!txt.trim()) return alert('Paste the broker reply text first.');
+  runCmd(args, txt);
+}
+
+function doTeach() {
+  if (!val('teachKind') || !val('teachPhrase')) return alert('Select a kind and enter a phrase.');
+  runCmd(['teach', val('teachKind'), val('teachPhrase')]);
+}
+
+function doAuto() {
+  const args = ['auto', '--limit', val('autoLimit') || '20'];
+  if (chk('autoSend')) args.push('--send');
+  if (chk('autoInbox')) args.push('--inbox');
+  const env = {
+    FDB_SMTP_PASS: document.getElementById('smtpPass').value || document.getElementById('imapPass').value,
+  };
+  runCmd(args, null, env);
+}
+
+function doPersona() {
+  const action = val('perAction') || 'list';
+  const args = ['persona', action];
+  if (val('perName') && ['show', 'run', 'add', 'remove'].includes(action)) {
+    args.push(val('perName'));
+  }
+  if (action === 'run') {
+    if (val('perMinutes')) args.push('--minutes', val('perMinutes'));
+    if (chk('perShow')) args.push('--show');
+  }
+  runCmd(args);
+}
+
+function doPassword() {
+  const pw = document.getElementById('pwInput').value;
+  if (!pw) return alert('Enter a password to check.');
+  runCmd(['password'], pw + '\n');
+}
+
+function showMcpInfo() {
+  setState('ok', 'python3 fuck_data_brokers.py mcp');
+  document.getElementById('consoleOut').textContent =
+    'MCP Server Command:\n  python3 fuck_data_brokers.py mcp\n\n' +
+    'Add this stdio command to your AI client MCP config so your assistant can manage broker requests directly.';
+}
+
+function copyOut() {
+  navigator.clipboard.writeText(document.getElementById('consoleOut').textContent);
+}
+function clearOut() {
+  document.getElementById('consoleOut').textContent = '';
+}
+
+loadMeta();
+</script>
+</body>
+</html>
