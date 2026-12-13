@@ -484,6 +484,41 @@
         </div>
       </div>
     </div>
+
+    <!-- Saved Mail & SMTP Config -->
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">Saved Mail &amp; SMTP Config <span class="cmd-tag">mail.json</span></h2>
+        <span class="badge" id="mailPassBadge">not set</span>
+      </div>
+      <p class="card-desc">Saved in <code>mail.json</code> (mode <code>0600</code>) on ZimaOS/local disk and used automatically by <code>send</code>, <code>inbox</code>, <code>auto</code>, <code>Auto-Schedule</code>, and <code>MCP</code>. Password is never echoed back.</p>
+      <div class="form-grid">
+        <div class="field">
+          <label class="lbl" for="mailSmtpPass">App Password (leave blank to keep saved)</label>
+          <input id="mailSmtpPass" type="password" placeholder="••••••••••••">
+        </div>
+        <div class="field">
+          <label class="lbl" for="mailSmtpHost">SMTP Host (optional)</label>
+          <input id="mailSmtpHost" type="text" placeholder="smtp.gmail.com">
+        </div>
+        <div class="field">
+          <label class="lbl" for="mailSmtpPort">SMTP Port (optional)</label>
+          <input id="mailSmtpPort" type="text" placeholder="587">
+        </div>
+        <div class="field">
+          <label class="lbl" for="mailImapHost">IMAP Host (optional)</label>
+          <input id="mailImapHost" type="text" placeholder="imap.gmail.com">
+        </div>
+        <div class="field">
+          <label class="lbl" for="mailImapUser">IMAP User (optional)</label>
+          <input id="mailImapUser" type="text" placeholder="defaults to primary email">
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" onclick="saveMail()">💾 Save Mail Settings</button>
+        <button class="btn" onclick="clearMailPass()">🗑️ Clear Saved Password</button>
+      </div>
+    </div>
   </section>
 
   <!-- TAB 2: LETTERS & FORMS -->
@@ -843,7 +878,7 @@
         <div class="check-row">
           <label class="chk">
             <input id="schedSend" type="checkbox" onchange="updateRateBadge()">
-            <span><code>--send</code> (requires <code>FDB_SMTP_PASS</code> in container env)</span>
+            <span><code>--send</code> (uses saved <code>mail.json</code> or container env)</span>
           </label>
           <label class="chk">
             <input id="schedInbox" type="checkbox">
@@ -1310,7 +1345,75 @@ async function runScheduleNow() {
   }
 }
 
+async function loadMail() {
+  try {
+    const r = await fetch('/api/mail');
+    const data = await r.json();
+    const m = data.mail || {};
+    document.getElementById('mailSmtpHost').value = m.smtp_host || '';
+    document.getElementById('mailSmtpPort').value = m.smtp_port || '';
+    document.getElementById('mailImapHost').value = m.imap_host || '';
+    document.getElementById('mailImapUser').value = m.imap_user || '';
+    const badge = document.getElementById('mailPassBadge');
+    badge.textContent = m.smtp_pass_set ? 'password saved ✓' : 'password not set';
+    badge.style.color = m.smtp_pass_set ? 'var(--emerald)' : 'var(--amber)';
+  } catch (e) {}
+}
+
+async function saveMail() {
+  setState('busy', 'POST /api/mail');
+  const payload = {
+    smtp_pass: document.getElementById('mailSmtpPass').value,
+    smtp_host: val('mailSmtpHost'),
+    smtp_port: val('mailSmtpPort'),
+    imap_host: val('mailImapHost'),
+    imap_user: val('mailImapUser'),
+  };
+  try {
+    const r = await fetch('/api/mail', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const res = await r.json();
+    if (!r.ok || !res.ok) {
+      setState('err');
+      document.getElementById('consoleOut').textContent = 'Mail save error: ' + (res.error || r.statusText);
+      return;
+    }
+    document.getElementById('mailSmtpPass').value = '';
+    setState('ok');
+    document.getElementById('consoleOut').textContent = 'Mail settings saved:\n' + JSON.stringify(res.mail, null, 2);
+    loadMail();
+    loadSchedule();
+  } catch (e) {
+    setState('err');
+    document.getElementById('consoleOut').textContent = 'Mail save failed: ' + e;
+  }
+}
+
+async function clearMailPass() {
+  setState('busy', 'POST /api/mail (clear_pass)');
+  try {
+    const r = await fetch('/api/mail', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ clear_pass: true })
+    });
+    const res = await r.json();
+    document.getElementById('mailSmtpPass').value = '';
+    setState(res.ok ? 'ok' : 'err');
+    document.getElementById('consoleOut').textContent = 'Saved password cleared:\n' + JSON.stringify(res.mail, null, 2);
+    loadMail();
+    loadSchedule();
+  } catch (e) {
+    setState('err');
+    document.getElementById('consoleOut').textContent = 'Clear failed: ' + e;
+  }
+}
+
 loadMeta();
+loadMail();
 loadSchedule();
 </script>
 </body>

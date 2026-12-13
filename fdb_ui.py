@@ -103,6 +103,86 @@ def save_profile_from_payload(payload: dict) -> dict:
     }
 
 
+MAIL_LOCK = threading.Lock()
+DEFAULT_MAIL = {
+    'smtp_pass': '',
+    'smtp_host': '',
+    'smtp_port': '',
+    'imap_host': '',
+    'imap_user': '',
+}
+
+
+def mail_path() -> Path:
+    return storage.home() / 'mail.json'
+
+
+def load_mail(include_secret: bool = False) -> dict:
+    with MAIL_LOCK:
+        path = mail_path()
+        data = dict(DEFAULT_MAIL)
+        if path.is_file():
+            try:
+                loaded = json.loads(path.read_text(encoding='utf-8'))
+                if isinstance(loaded, dict):
+                    for k in DEFAULT_MAIL:
+                        if k in loaded and isinstance(loaded[k], str):
+                            data[k] = loaded[k]
+            except Exception:
+                pass
+        if include_secret:
+            return data
+        return {
+            'smtp_host': data['smtp_host'],
+            'smtp_port': data['smtp_port'],
+            'imap_host': data['imap_host'],
+            'imap_user': data['imap_user'],
+            'smtp_pass_set': bool(data['smtp_pass'] or os.environ.get('FDB_SMTP_PASS')),
+        }
+
+
+def save_mail(payload: dict) -> dict:
+    with MAIL_LOCK:
+        current = dict(DEFAULT_MAIL)
+        path = mail_path()
+        if path.is_file():
+            try:
+                loaded = json.loads(path.read_text(encoding='utf-8'))
+                if isinstance(loaded, dict):
+                    for k in DEFAULT_MAIL:
+                        if k in loaded and isinstance(loaded[k], str):
+                            current[k] = loaded[k]
+            except Exception:
+                pass
+
+        if payload.get('clear_pass'):
+            current['smtp_pass'] = ''
+        elif isinstance(payload.get('smtp_pass'), str) and payload['smtp_pass']:
+            current['smtp_pass'] = payload['smtp_pass']
+
+        for k in ('smtp_host', 'smtp_port', 'imap_host', 'imap_user'):
+            if k in payload and payload[k] is not None:
+                current[k] = str(payload[k]).strip()
+
+        path.write_text(json.dumps(current, indent=2) + '\n', encoding='utf-8')
+        storage.only_you(path, 0o600)
+    return load_mail(include_secret=False)
+
+
+def apply_mail_env(env: dict | os._Environ) -> None:
+    saved = load_mail(include_secret=True)
+    mapping = {
+        'FDB_SMTP_PASS': saved.get('smtp_pass', ''),
+        'FDB_SMTP_HOST': saved.get('smtp_host', ''),
+        'FDB_SMTP_PORT': saved.get('smtp_port', ''),
+        'FDB_IMAP_HOST': saved.get('imap_host', ''),
+        'FDB_IMAP_USER': saved.get('imap_user', ''),
+    }
+    for env_key, val in mapping.items():
+        if val and not env.get(env_key):
+            env[env_key] = val
+
+
 def run_cli_command(args: list[str], stdin_data: str | None = None, env_overrides: dict | None = None) -> dict:
     """Execute fuck_data_brokers.py with the given arguments and return output."""
     if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
@@ -110,6 +190,7 @@ def run_cli_command(args: list[str], stdin_data: str | None = None, env_override
     cmd = [sys.executable, str(CLI_SCRIPT), *args]
     env = os.environ.copy()
     env['PYTHONUNBUFFERED'] = '1'
+    apply_mail_env(env)
     allowed_env = {'FDB_SMTP_PASS', 'FDB_SMTP_HOST', 'FDB_SMTP_PORT', 'FDB_IMAP_HOST', 'FDB_IMAP_USER'}
     if isinstance(env_overrides, dict):
         for k, v in env_overrides.items():
@@ -177,7 +258,9 @@ def load_schedule() -> dict:
                     data.update({k: loaded[k] for k in DEFAULT_SCHEDULE if k in loaded})
             except Exception:
                 pass
-        data['smtp_pass_configured'] = bool(os.environ.get('FDB_SMTP_PASS'))
+        data['smtp_pass_configured'] = bool(
+            os.environ.get('FDB_SMTP_PASS') or load_mail(include_secret=True).get('smtp_pass')
+        )
         return data
 
 
@@ -233,7 +316,9 @@ def save_schedule(payload: dict) -> dict:
 
         path.write_text(json.dumps(current, indent=2) + '\n', encoding='utf-8')
         storage.only_you(path, 0o600)
-        current['smtp_pass_configured'] = bool(os.environ.get('FDB_SMTP_PASS'))
+        current['smtp_pass_configured'] = bool(
+            os.environ.get('FDB_SMTP_PASS') or load_mail(include_secret=True).get('smtp_pass')
+        )
         return current
 
 
@@ -353,6 +438,12 @@ class KuroNekoHandler(http.server.BaseHTTPRequestHandler):
             except Exception as exc:
                 self._send_json(500, {'ok': False, 'error': str(exc)})
             return
+        if parsed.path == '/api/mail':
+            try:
+                self._send_json(200, {'ok': True, 'mail': load_mail(include_secret=False)})
+            except Exception as exc:
+                self._send_json(500, {'ok': False, 'error': str(exc)})
+            return
         self.send_error(404, 'Not found')
 
     def do_POST(self) -> None:
@@ -364,6 +455,7 @@ class KuroNekoHandler(http.server.BaseHTTPRequestHandler):
                     self._send_json(413, {'error': 'Payload too large'})
                     return
                 raw = self.rfile.read(length).decode('utf-8') if length else ''
+                apply_mail_env(os.environ)
                 answer = mcp_server.mcp_line(raw)
                 if answer is None:
                     self.send_response(202)
@@ -425,6 +517,14 @@ class KuroNekoHandler(http.server.BaseHTTPRequestHandler):
                 cfg = load_schedule()
                 res = execute_scheduled_auto(cfg)
                 self._send_json(200, {**res, 'schedule': load_schedule()})
+            except Exception as exc:
+                self._send_json(500, {'ok': False, 'error': str(exc)})
+            return
+
+        if parsed.path == '/api/mail':
+            try:
+                saved = save_mail(payload)
+                self._send_json(200, {'ok': True, 'mail': saved})
             except Exception as exc:
                 self._send_json(500, {'ok': False, 'error': str(exc)})
             return
