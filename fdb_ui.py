@@ -24,7 +24,7 @@ CLI_SCRIPT = ROOT / 'fuck_data_brokers.py'
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from fuck_data_brokers import commands, errors, laws, person, persona, replies, roster, storage, tracker  # noqa: E402
+from fuck_data_brokers import commands, errors, laws, mcp_server, person, persona, replies, roster, storage, tracker  # noqa: E402
 
 
 def list_all_personas() -> list[dict]:
@@ -201,6 +201,30 @@ class KuroNekoHandler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
+        if parsed.path == '/mcp':
+            try:
+                length = int(self.headers.get('Content-Length') or 0)
+                if length > 2 * 1024 * 1024:
+                    self._send_json(413, {'error': 'Payload too large'})
+                    return
+                raw = self.rfile.read(length).decode('utf-8') if length else ''
+                answer = mcp_server.mcp_line(raw)
+                if answer is None:
+                    self.send_response(202)
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
+                body = json.dumps(answer).encode('utf-8')
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json; charset=utf-8')
+                self.send_header('Content-Length', str(len(body)))
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                self.wfile.write(body)
+            except Exception as exc:
+                self._send_json(500, {'error': str(exc)})
+            return
+
         try:
             payload = self._read_json()
         except Exception as exc:
