@@ -75,7 +75,17 @@ docker compose -f /var/lib/casaos/apps/kuroneko-privacy-ops/docker-compose.yml u
 
 ---
 
-## 5. GitHub & Gitea Sync
+## 5. MCP Integration (ZimaOS 24/7 Container)
+
+`fdb_ui.py` exposes `POST /mcp` (JSON-RPC 2.0 delegated to `fuck_data_brokers.mcp_server.mcp_line`), allowing AI clients on the workstation to share the exact same `/DATA/AppData/kuroneko-privacy-ops` state as the ZimaOS Web UI.
+
+- **Bridge Script**: `fdb_mcp_bridge.py` forwards stdio JSON-RPC to `http://192.168.8.180:8742/mcp` (override via `FDB_MCP_URL`), bypassing local HTTP proxies.
+- **Antigravity**: Configured in `~/.gemini/config/mcp_config.json` under `mcpServers.kuroneko-privacy-ops`.
+- **Codex (App & CLI)**: Configured in `~/.codex/config.toml` under `[mcp_servers.kuroneko-privacy-ops]`.
+
+---
+
+## 6. GitHub & Gitea Sync
 
 - **Canonical Source**: `https://github.com/NightBreedLabs/f-ck_data_brokers` (`origin`)
 - **ZimaOS Gitea Pull Mirror**: `gitea:NightBreedLabs/f-ck_data_brokers.git` (`gitea`, 8h mirror interval)
